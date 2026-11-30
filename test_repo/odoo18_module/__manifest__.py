@@ -9,6 +9,9 @@
     'data': [
         'views/deprecated_chatter.xml',
         'views/deprecated_qweb_directives15.xml',
+        'views/img_without_size.xml',
+        'views/img_without_size_disabled.xml',
+        'views/mail_images.xml',
         'views/invisible_in_list.xml',
         'views/res_groups_category.xml',
     ],

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <template id="img_without_size" name="Images without size">
+        <div>
+            <!-- Reported: no width nor height -->
+            <img src="/logo.png" class="img-fluid" />
+            <!-- Reported: only the width -->
+            <img src="/logo.png" width="100" />
+            <!-- Not reported: both attributes -->
+            <img src="/logo.png" width="100" height="40" />
+            <!-- Not reported: dynamic attributes -->
+            <img src="/logo.png" t-att-width="w" t-attf-height="{{ h }}" />
+            <!-- Not reported: aspect ratio -->
+            <img src="/logo.png" style="aspect-ratio: 16 / 9;" />
+            <!-- Not reported: built at render time -->
+            <img src="/logo.png" t-att="image_attrs" />
+            <img src="/logo.png" t-att-style="image_style" />
+            <!-- Not reported: both sizes in the inline style, reported when only one is given -->
+            <img src="/logo.png" style="width: 6.25rem; height: 6.25rem" />
+        </div>
+    </template>
+
+    <!-- Not reported: a PDF report (inherits a report layout, the report_name is declared below) -->
+    <template id="report_images" inherit_id="web.external_layout_standard">
+        <xpath expr="//div" position="inside">
+            <img src="/logo.png" />
+        </xpath>
+    </template>
+    <template id="report_called_from_action">
+        <img src="/logo.png" />
+    </template>
+    <record id="action_report_called" model="ir.actions.report">
+        <field name="name">Images report</field>
+        <field name="model">res.partner</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">odoo18_module.report_called_from_action</field>
+    </record>
+    <template id="calls_a_layout">
+        <t t-call="web.html_container">
+            <img src="/logo.png" />
+        </t>
+    </template>
+
+    <!-- Not reported: a picture that the user replaces in the website builder -->
+    <template id="s_my_snippet">
+        <section data-snippet="s_my_snippet">
+            <img src="/web/image/website.s_text_image_default_image" class="img-fluid" />
+        </section>
+    </template>
+    <template id="a_page">
+        <div id="oe_structure_a_page_1" class="oe_structure">
+            <img src="/web/image/website.s_text_image_default_image" />
+        </div>
+    </template>
+
+    <!-- Reported: the src is built by the template, the user does not replace it -->
+    <template id="s_dynamic_logo">
+        <section data-snippet="s_dynamic_logo">
+            <img t-att-src="'/website/image/website/%s/logo' % website.id" class="img-fluid" />
+        </section>
+    </template>
+
+    <!-- Not reported: fixed by the class, out of the flow, only without javascript -->
+    <template id="fixed_or_out_of_flow">
+        <img src="/avatar.png" class="o_image_64_cover" />
+        <img src="/overlay.png" class="position-absolute" />
+        <img src="/overlay.png" style="position: absolute" />
+        <noscript>
+            <img src="/pixel.gif" />
+        </noscript>
+    </template>
+
+    <!-- Not reported: it only locates the node that gets the size -->
+    <template id="img_without_size_inherit" inherit_id="odoo18_module.img_without_size">
+        <xpath expr="//img[1]" position="inside">
+            <img src="/logo.png" width="100" height="40" />
+        </xpath>
+        <img id="locator" position="attributes">
+            <attribute name="width">100</attribute>
+        </img>
+    </template>
+</odoo>

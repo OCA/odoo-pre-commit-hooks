@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <!-- oca-hooks:disable=xml-img-without-size -->
+    <template id="img_without_size_disabled" name="Images without size, silenced">
+        <img src="/logo.png" />
+    </template>
+</odoo>
