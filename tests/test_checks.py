@@ -42,6 +42,7 @@ EXPECTED_ERRORS = {
     "manifest-syntax-error": 2,
     "prefer-env-translation": 39,
     "prefer-readme-rst": 1,
+    "scss-font-display-missing": 4,
     "scss-font-legacy-format": 2,
     "unused-logger": 1,
     "use-header-comments": 1,
@@ -339,6 +340,7 @@ class TestChecks(common.ChecksCommon):
             b'url("/odoo18_module/static/src/font/sibling.woff2") format("woff2")' in content
         ), "The font with a woff2 next to it was not fixed"
         assert b"legacy.otf" in content, "The font without a woff2 next to it must not be touched"
+        assert b"font-weight: 700;\n    font-display: swap;\n}" in content, "The font-display was not added"
 
         fname_report_fonts = os.path.join(
             self.test_repo_path, "odoo18_module", "static", "src", "scss", "report_fonts.scss"

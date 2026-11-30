@@ -171,3 +171,65 @@ class ChecksOdooModuleSCSS(BaseChecker):
             for start, end, new_text in sorted(replacements, reverse=True):
                 content = content[:start] + new_text + content[end:]
             utils.perform_fix(manifest_data["filename"], content.encode("UTF-8"))
+
+    @utils.only_required_for_checks("scss-font-display-missing")
+    def check_scss_font_display_missing(self):
+        """* Check scss-font-display-missing
+
+        A `@font-face` without `font-display`. The browser then uses `auto`, which in practice
+        is `block`: the text that uses the font stays invisible until the font arrives, up to
+        3 seconds, before it falls back (the "flash of invisible text"). That delays the First
+        and Largest Contentful Paint of every page that has text in that font (GTmetrix:
+        "Ensure text remains visible during webfont load").
+
+        `font-display: swap` paints the text at once with the fallback font and swaps it when the
+        font is ready. Prefer `optional` for a decorative font that may be skipped on a slow
+        connection, because it never moves the text (no layout shift). An icon font needs `block`:
+        while it downloads the browser must wait for it, because a fallback font paints the code
+        points of the icons as unrelated characters.
+
+        The stylesheets of the PDF report bundles are not reported: wkhtmltopdf does not paint the
+        text progressively, so `font-display` has no effect there.
+
+        The autofix adds `font-display: swap;` as the last declaration of the `@font-face`.
+        """
+        for manifest_data in self.manifest_datas:
+            if self._is_pdf_report_asset(manifest_data):
+                continue
+            content = self._read(manifest_data)
+            if content is None:
+                continue
+            clean = blank_comments(content)
+            eol = "\r\n" if "\r\n" in content else "\n"
+            insertions = []
+            for face in FONT_FACE_RE.finditer(clean):
+                body = face.group("body")
+                if re.search(r"(?<![\w-])font-display\s*:", body, re.IGNORECASE):
+                    continue
+                self.register_error(
+                    code="scss-font-display-missing",
+                    message="`@font-face` without `font-display`",
+                    info=(
+                        "Without it the text stays invisible while the font downloads. "
+                        "Add `font-display: swap;` (`optional` for a decorative font, `block` for an icon font)"
+                    ),
+                    filepath=manifest_data["filename_short"],
+                    line=clean.count("\n", 0, face.start()) + 1,
+                )
+                if not self.autofix:
+                    continue
+                body_end = face.end("body")
+                last = len(clean[:body_end].rstrip())
+                separator = "" if clean[last - 1] == ";" else ";"
+                last_line_start = clean.rfind("\n", 0, last) + 1
+                if "\n" in body and last_line_start > face.start("body"):
+                    indent = re.match(r"[ \t]*", clean[last_line_start:last]).group(0)
+                    text = f"{separator}{eol}{indent}font-display: swap;"
+                else:
+                    text = f"{separator} font-display: swap;"
+                insertions.append((last, text))
+            if not insertions:
+                continue
+            for position, text in sorted(insertions, reverse=True):
+                content = content[:position] + text + content[position:]
+            utils.perform_fix(manifest_data["filename"], content.encode("UTF-8"))
