@@ -1,0 +1,26 @@
+// Reported: only legacy containers
+@font-face {
+    font-family: "LegacyOnly";
+    src: url("/odoo18_module/static/src/font/legacy.otf") format("opentype");
+}
+
+// Reported: the woff2 already exists next to the .ttf, so the autofix can switch to it
+@font-face {
+    font-family: "WithWoff2Sibling";
+    src: url("/odoo18_module/static/src/font/sibling.ttf") format("truetype");
+}
+
+// Not reported: woff2 first, the woff is only a fallback
+@font-face {
+    font-family: "Modern";
+    src:
+        url("/odoo18_module/static/src/font/modern.woff2") format("woff2"),
+        url("/odoo18_module/static/src/font/modern.woff") format("woff");
+}
+
+/* Not reported: commented
+@font-face {
+    font-family: "Commented";
+    src: url("/odoo18_module/static/src/font/commented.ttf");
+}
+*/

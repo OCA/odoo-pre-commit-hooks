@@ -15,4 +15,12 @@
         'views/invisible_in_list.xml',
         'views/res_groups_category.xml',
     ],
+    'assets': {
+        'web.assets_frontend': [
+            'odoo18_module/static/src/scss/fonts.scss',
+        ],
+        'web.report_assets_pdf': [
+            'odoo18_module/static/src/scss/report_fonts.scss',
+        ],
+    },
 }

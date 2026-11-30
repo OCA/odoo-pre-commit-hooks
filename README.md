@@ -152,6 +152,35 @@ duplicate CSV "id" AKA xmlid but for CSV files
 * Check csv-syntax-error
 Check syntax error for CSV files declared in the manifest
 
+* Check scss-font-legacy-format
+
+A `@font-face` serves its font as `.otf`, `.ttf`, `.eot` or `.woff` and no `.woff2`.
+WOFF2 compresses the font with Brotli: the same font weighs about 50-70 % less than
+the `.ttf`/`.otf` (an uncompressed container made for the desktop) and about 20-30 % less
+than `.woff` (zlib). Every browser still supported reads it (Chrome 36, Firefox 39,
+Safari 12, Edge 14), so no other format is needed as a fallback in a browser
+(wkhtmltopdf does not read WOFF2, so the stylesheets of the report bundles are skipped).
+With the default `font-display` the text stays invisible while the font downloads, so
+its size shows in the First and Largest Contentful Paint
+(GTmetrix: "Enormous network payloads").
+
+To migrate a font keep its glyphs and convert only the container:
+`pip install fonttools brotli && fonttools ttLib.woff2 compress Font.otf`
+(or `woff2_compress Font.otf`), commit the new `.woff2`, point the `url()` to it with
+`format("woff2")` and delete the old file. Convert `.eot` and `.svg` fonts from the
+original `.ttf`/`.otf`.
+
+Only the stylesheets that the manifest lists in `assets` are read: a Sass partial that is only
+reached through an `@import`, a `.sass` or `.less` file is not.
+The stylesheets of the PDF report bundles are not reported (the bundle is read from the
+`assets` of the manifest: `web.report_assets_common`, `web.report_assets_pdf`,
+`snailmail.report_assets_snailmail`...). wkhtmltopdf renders them with an old QtWebKit
+that cannot read WOFF2, so their fonts must stay as `.ttf` or `.otf`.
+
+The autofix rewrites the `url()` and its `format()` when the `.woff2` is already next
+to the old file. It does not convert the font: the conversion is a binary file that
+has to be reviewed and committed.
+
 * Check xml-deprecated-data-node
 Deprecated <data> node inside <odoo> xml node
 
@@ -466,6 +495,11 @@ options:
  * prefer-readme-rst
 
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/broken_module/README.md#L1 Prefer README.rst instead of README.md
+
+ * scss-font-legacy-format
+
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/fonts.scss#L4 `@font-face` serves its font as .otf and not as `.woff2` WOFF2 (Brotli) weighs about 50-70 % less than .ttf/.otf and 20-30 % less than .woff, and every supported browser reads it. Convert: `fonttools ttLib.woff2 compress Font.otf` (pip install fonttools brotli), then use `url("Font.woff2") format("woff2")` and delete the old file
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/fonts.scss#L10 `@font-face` serves its font as .ttf and not as `.woff2` WOFF2 (Brotli) weighs about 50-70 % less than .ttf/.otf and 20-30 % less than .woff, and every supported browser reads it. Convert: `fonttools ttLib.woff2 compress Font.otf` (pip install fonttools brotli), then use `url("Font.woff2") format("woff2")` and delete the old file
 
  * unused-logger
 

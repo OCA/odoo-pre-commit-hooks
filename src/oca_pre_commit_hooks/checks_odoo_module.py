@@ -9,7 +9,7 @@ from pathlib import Path
 
 from colorama import init as colorama_init
 
-from oca_pre_commit_hooks import checks_odoo_module_csv, checks_odoo_module_xml, utils
+from oca_pre_commit_hooks import checks_odoo_module_csv, checks_odoo_module_scss, checks_odoo_module_xml, utils
 from oca_pre_commit_hooks.base_checker import BaseChecker
 
 colorama_init(autoreset=True)
@@ -62,6 +62,7 @@ class ChecksOdooModule(BaseChecker):
         self.error = ""
         self.manifest_dict = self._manifest2dict()
         self.is_module_installable = self._is_installable()
+        self.assets_bundles = defaultdict(set)
         self.manifest_referenced_files = self._referenced_files_by_extension()
         self.checks_errors = []
 
@@ -96,12 +97,12 @@ class ChecksOdooModule(BaseChecker):
         fnames = []
         data_section_value = self.manifest_dict.get(data_section)
         if isinstance(data_section_value, dict):
-            fname_glob_lists = self.manifest_dict[data_section].values()
+            fname_glob_lists = list(self.manifest_dict[data_section].items())
         elif isinstance(data_section_value, list):
-            fname_glob_lists = [data_section_value]
+            fname_glob_lists = [(None, data_section_value)]
         else:
             fname_glob_lists = []
-        for fname_glob_list in fname_glob_lists:
+        for bundle, fname_glob_list in fname_glob_lists:
             for fname_glob in fname_glob_list:
                 if not isinstance(fname_glob, str):
                     continue
@@ -113,6 +114,8 @@ class ChecksOdooModule(BaseChecker):
                             continue
                         fname = os.path.relpath(fname, os.path.basename(self.odoo_addon_path))
                         fnames.append(fname)
+                        if data_section == "assets" and bundle:
+                            self.assets_bundles[fname].add(bundle)
         return fnames
 
     def _referenced_files_by_extension(self):
@@ -135,6 +138,9 @@ class ChecksOdooModule(BaseChecker):
                     "filename_short": os.path.relpath(fname_path, self.manifest_top_path),
                     "data_section": data_section,
                 }
+                if data_section == "assets":
+                    # Every bundle of the manifest that lists the file: the same file can be in several
+                    value["bundles"] = sorted(self.assets_bundles.get(fname, ()))
                 ext = os.path.splitext(fname)[1].lower()
                 if value in ext_referenced_files[ext]:
                     # Duplicated files will be skipped in order to avoid detecting duplicated xmlids
@@ -286,6 +292,23 @@ class ChecksOdooModule(BaseChecker):
             check_meth()
         self.checks_errors.extend(checks_obj.checks_errors)
 
+    @utils.only_required_for_installable()
+    def check_scss(self):
+        manifest_datas = self.manifest_referenced_files[".scss"] + self.manifest_referenced_files[".css"]
+        if not manifest_datas:
+            return
+        checks_obj = checks_odoo_module_scss.ChecksOdooModuleSCSS(
+            manifest_datas,
+            self.odoo_addon_name,
+            self.enable,
+            self.disable,
+            module_version=self.module_version,
+            autofix=self.autofix,
+        )
+        for check_meth in utils.getattr_checks(checks_obj):
+            check_meth()
+        self.checks_errors.extend(checks_obj.checks_errors)
+
 
 def lookup_manifest_paths(filenames_or_modules):
     """Look for manifest path for "filenames_or_modules" paths
@@ -320,6 +343,7 @@ def run(
             [
                 ChecksOdooModule,
                 checks_odoo_module_csv.ChecksOdooModuleCSV,
+                checks_odoo_module_scss.ChecksOdooModuleSCSS,
                 checks_odoo_module_xml.ChecksOdooModuleXML,
             ]
         )

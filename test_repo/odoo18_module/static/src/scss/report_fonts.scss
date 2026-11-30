@@ -1,0 +1,5 @@
+// Not reported: the bundle is rendered by wkhtmltopdf, which cannot read woff2
+@font-face {
+    font-family: "ReportFont";
+    src: url("/odoo18_module/static/src/font/report.ttf") format("truetype");
+}
