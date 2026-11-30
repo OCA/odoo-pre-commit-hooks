@@ -1,0 +1,16 @@
+// Reported: another site, with url()
+@import url('https://fonts.googleapis.com/css?family=Barlow:300,400,700&display=swap');
+// Reported: another site, protocol relative
+@import "//fonts.example.com/css/family.css";
+// Reported: a plain css file
+@import "legacy.css";
+// Reported: url() of the same site
+@import url("/odoo18_module/static/src/scss/other.css");
+
+// Not reported: a Sass partial, it is compiled into the bundle
+@import "variables";
+@import "mixins", "functions";
+
+/* Not reported: commented
+@import url("https://fonts.googleapis.com/css?family=Commented");
+*/

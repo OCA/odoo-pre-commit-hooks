@@ -18,6 +18,7 @@
     'assets': {
         'web.assets_frontend': [
             'odoo18_module/static/src/scss/fonts.scss',
+            'odoo18_module/static/src/scss/imports.scss',
         ],
         'web.report_assets_pdf': [
             'odoo18_module/static/src/scss/report_fonts.scss',

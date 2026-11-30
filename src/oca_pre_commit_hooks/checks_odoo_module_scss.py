@@ -12,6 +12,9 @@ URL_RE = re.compile(
     r"(?P<format>\s*format\(\s*(?P<fquote>[\"']?)[\w-]+(?P=fquote)\s*\))?",
     re.IGNORECASE,
 )
+IMPORT_RE = re.compile(r"@import\s*", re.IGNORECASE)
+EXTERNAL_RE = re.compile(r"(?:https?:)?//", re.IGNORECASE)
+CSS_FILE_RE = re.compile(r"\.css(?:[?#].*)?$", re.IGNORECASE)
 ICON_FONT_RE = re.compile(r"icon|awesome|glyph", re.IGNORECASE)
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 # Font containers that a browser downloads without compression (or with the weaker zlib of WOFF 1)
@@ -35,6 +38,32 @@ def blank_comments(content):
         return re.sub(r"[^\n]", " ", text)
 
     return COMMENT_RE.sub(blank, content)
+
+
+def split_outside(text, separators, start=0):
+    """Return the pieces of `text[start:]` split at the `separators` that are not inside a
+    string or in parentheses, and the offset where the scan stopped (the first unquoted `;`
+    or line break at the top level, which ends an `@import`)."""
+    pieces, depth, quote, begin = [], 0, "", start
+    for index in range(start, len(text)):
+        char = text[index]
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "\"'":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(depth - 1, 0)
+        elif not depth and char in ";\n":
+            pieces.append(text[begin:index])
+            return pieces, index
+        elif not depth and char in separators:
+            pieces.append(text[begin:index])
+            begin = index + 1
+    pieces.append(text[begin:])
+    return pieces, len(text)
 
 
 def last_declaration_indent(clean, body_start, last):
@@ -259,3 +288,70 @@ class ChecksOdooModuleSCSS(BaseChecker):
             for position, text in sorted(insertions, reverse=True):
                 content = content[:position] + text + content[position:]
             utils.perform_fix(manifest_data["filename"], content.encode("UTF-8"))
+
+    @utils.only_required_for_checks("scss-css-import")
+    def check_scss_css_import(self):
+        """* Check scss-css-import
+
+        An `@import` of a stylesheet that is not part of the bundle: `@import url(...)`, an
+        `@import` of an `http(s)://` or `//` address, or of a `.css` file. (Any other `@import`
+        is a Sass partial that the compiler inlines, it costs nothing and is not reported.)
+
+        `@import url(...)` (and any `@import` inside a `.css` file) is left to the browser. The
+        browser does not know about the imported file until it has downloaded and parsed the one
+        that imports it, so the two downloads are chained one after the other instead of running
+        in parallel, and the page cannot paint before both end (GTmetrix: "Avoid CSS @import"
+        and "Avoid chaining critical requests"). When the address is another site, as
+        `fonts.googleapis.com`, it also costs a new connection (DNS, TCP and TLS), the
+        stylesheet has a short cache lifetime that you do not control, and every visitor is
+        revealed to a third party. Self-host instead: download the font files as `.woff2`,
+        declare the `@font-face` in the module with `font-display: swap` and delete the `@import`.
+
+        A quoted `@import "..."` of a `.css` file or of an address, in a `.scss` file, never
+        reaches the browser: Odoo removes the quoted imports whose path has a dot or starts with
+        `.`, `/` or `~`, and reports "Local import is forbidden for security reasons" among the
+        errors of the bundle. The file is not loaded at all. List it in the `assets` of the
+        manifest instead (`.css` files go in the bundle as they are), or self-host the font as
+        said above.
+        """
+        for manifest_data in self.manifest_datas:
+            content = self._read(manifest_data)
+            if content is None:
+                continue
+            clean = blank_comments(content)
+            is_css_file = manifest_data["filename"].lower().endswith(".css")
+            for match in IMPORT_RE.finditer(clean):
+                items, _end = split_outside(clean, ",", match.end())
+                for item in (item.strip() for item in items):
+                    quoted = re.match(r"([\"'])(.*)\1", item, re.DOTALL)
+                    if item.lower().startswith("url("):
+                        dropped = False
+                    elif quoted and (EXTERNAL_RE.match(quoted.group(2)) or CSS_FILE_RE.search(quoted.group(2))):
+                        dropped = not is_css_file
+                    else:
+                        continue
+                    line = clean.count("\n", 0, match.start()) + 1
+                    if dropped:
+                        self.register_error(
+                            code="scss-css-import",
+                            message=f"`@import` of `{item}` is dropped by Odoo and never loaded",
+                            info=(
+                                "Odoo removes the quoted @import whose path has a dot or starts with . / ~ "
+                                '("Local import is forbidden"). List the file in the `assets` of the manifest '
+                                "or self-host the font as .woff2 with an @font-face"
+                            ),
+                            filepath=manifest_data["filename_short"],
+                            line=line,
+                        )
+                    else:
+                        self.register_error(
+                            code="scss-css-import",
+                            message=f"CSS `@import` of `{item}` is resolved by the browser",
+                            info=(
+                                "The imported file is only discovered after the importing one is downloaded, "
+                                "so both downloads are chained. Self-host the font as .woff2 with an @font-face "
+                                "or list the stylesheet in the `assets` of the manifest"
+                            ),
+                            filepath=manifest_data["filename_short"],
+                            line=line,
+                        )
