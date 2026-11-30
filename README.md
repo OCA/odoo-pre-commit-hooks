@@ -152,6 +152,25 @@ duplicate CSV "id" AKA xmlid but for CSV files
 * Check csv-syntax-error
 Check syntax error for CSV files declared in the manifest
 
+* Check scss-font-display-missing
+
+A `@font-face` without `font-display`. The browser then uses `auto`, which in practice
+is `block`: the text that uses the font stays invisible until the font arrives, up to
+3 seconds, before it falls back (the "flash of invisible text"). That delays the First
+and Largest Contentful Paint of every page that has text in that font (GTmetrix:
+"Ensure text remains visible during webfont load").
+
+`font-display: swap` paints the text at once with the fallback font and swaps it when the
+font is ready. Prefer `optional` for a decorative font that may be skipped on a slow
+connection, because it never moves the text (no layout shift). An icon font needs `block`:
+while it downloads the browser must wait for it, because a fallback font paints the code
+points of the icons as unrelated characters.
+
+The stylesheets of the PDF report bundles are not reported: wkhtmltopdf does not paint the
+text progressively, so `font-display` has no effect there.
+
+The autofix adds `font-display: swap;` as the last declaration of the `@font-face`.
+
 * Check scss-font-legacy-format
 
 A `@font-face` serves its font as `.otf`, `.ttf`, `.eot` or `.woff` and no `.woff2`.
@@ -495,6 +514,12 @@ options:
  * prefer-readme-rst
 
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/broken_module/README.md#L1 Prefer README.rst instead of README.md
+
+ * scss-font-display-missing
+
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/fonts.scss#L2 `@font-face` without `font-display` Without it the text stays invisible while the font downloads. Add `font-display: swap;` (`optional` for a decorative font, `block` for an icon font)
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/fonts.scss#L8 `@font-face` without `font-display` Without it the text stays invisible while the font downloads. Add `font-display: swap;` (`optional` for a decorative font, `block` for an icon font)
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/fonts.scss#L14 `@font-face` without `font-display` Without it the text stays invisible while the font downloads. Add `font-display: swap;` (`optional` for a decorative font, `block` for an icon font)
 
  * scss-font-legacy-format
 

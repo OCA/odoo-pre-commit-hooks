@@ -24,3 +24,17 @@
     src: url("/odoo18_module/static/src/font/commented.ttf");
 }
 */
+
+// Reported: no font-display
+@font-face {
+    font-family: "NoDisplay";
+    src: url("/odoo18_module/static/src/font/modern.woff2") format("woff2");
+    font-weight: 700
+}
+
+// Not reported: font-display is set
+@font-face {
+    font-family: "WithDisplay";
+    src: url("/odoo18_module/static/src/font/modern.woff2") format("woff2");
+    font-display: swap;
+}
