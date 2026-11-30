@@ -17,6 +17,7 @@ import oca_pre_commit_hooks
 import oca_pre_commit_hooks.checks_odoo_module
 import oca_pre_commit_hooks.checks_odoo_module_csv
 import oca_pre_commit_hooks.checks_odoo_module_fixit
+import oca_pre_commit_hooks.checks_odoo_module_scss
 import oca_pre_commit_hooks.checks_odoo_module_xml
 import oca_pre_commit_hooks.cli
 import oca_pre_commit_hooks.cli_fixit
@@ -27,6 +28,7 @@ ALL_CHECK_CLASS = [
     oca_pre_commit_hooks.checks_odoo_module.ChecksOdooModule,
     oca_pre_commit_hooks.checks_odoo_module_fixit.ChecksOdooModuleFixit,
     oca_pre_commit_hooks.checks_odoo_module_csv.ChecksOdooModuleCSV,
+    oca_pre_commit_hooks.checks_odoo_module_scss.ChecksOdooModuleSCSS,
     oca_pre_commit_hooks.checks_odoo_module_xml.ChecksOdooModuleXML,
 ]
 
@@ -40,6 +42,7 @@ EXPECTED_ERRORS = {
     "manifest-syntax-error": 2,
     "prefer-env-translation": 39,
     "prefer-readme-rst": 1,
+    "scss-font-legacy-format": 2,
     "unused-logger": 1,
     "use-header-comments": 1,
     "weblate-component-too-long": 1,
@@ -192,6 +195,11 @@ class TestChecks(common.ChecksCommon):
             content = f_wo_header.read()
         assert not content.strip().startswith(b"<?xml version="), "The XML header was previously added"
 
+        fname_scss_fonts = os.path.join(self.test_repo_path, "odoo18_module", "static", "src", "scss", "fonts.scss")
+        with open(fname_scss_fonts, "rb") as f_scss_fonts:
+            content = f_scss_fonts.read()
+        assert b"sibling.ttf" in content, "The font with a woff2 next to it was previously fixed"
+
         fname_wrong_header = os.path.join(self.test_repo_path, "broken_module", "model_view.xml")
         with open(fname_wrong_header, "rb") as f_wrong_header:
             content = f_wrong_header.read()
@@ -324,6 +332,20 @@ class TestChecks(common.ChecksCommon):
         with open(fname_wo_header, "rb") as f_wo_header:
             content = f_wo_header.read()
         assert content.strip().startswith(b"<?xml version="), "The XML header was not added"
+
+        with open(fname_scss_fonts, "rb") as f_scss_fonts:
+            content = f_scss_fonts.read()
+        assert (
+            b'url("/odoo18_module/static/src/font/sibling.woff2") format("woff2")' in content
+        ), "The font with a woff2 next to it was not fixed"
+        assert b"legacy.otf" in content, "The font without a woff2 next to it must not be touched"
+
+        fname_report_fonts = os.path.join(
+            self.test_repo_path, "odoo18_module", "static", "src", "scss", "report_fonts.scss"
+        )
+        with open(fname_report_fonts, "rb") as f_report_fonts:
+            content = f_report_fonts.read()
+        assert b"report.ttf" in content, "The font of a PDF report bundle must keep its format"
 
         with open(fname_wrong_header, "rb") as f_wrong_header:
             content = f_wrong_header.read()
