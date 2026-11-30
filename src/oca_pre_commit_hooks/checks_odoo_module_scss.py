@@ -12,6 +12,7 @@ URL_RE = re.compile(
     r"(?P<format>\s*format\(\s*(?P<fquote>[\"']?)[\w-]+(?P=fquote)\s*\))?",
     re.IGNORECASE,
 )
+ICON_FONT_RE = re.compile(r"icon|awesome|glyph", re.IGNORECASE)
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 # Font containers that a browser downloads without compression (or with the weaker zlib of WOFF 1)
 LEGACY_FONT_EXTS = {".otf", ".ttf", ".eot", ".woff"}
@@ -34,6 +35,28 @@ def blank_comments(content):
         return re.sub(r"[^\n]", " ", text)
 
     return COMMENT_RE.sub(blank, content)
+
+
+def last_declaration_indent(clean, body_start, last):
+    """The indentation of the line where the last declaration of a block starts (a `src` with
+    several lines is indented as its first line, not as its last one)"""
+    depth, quote, begin = 0, "", body_start
+    for index in range(body_start, last):
+        char = clean[index]
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "\"'":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(depth - 1, 0)
+        elif char == ";" and not depth and index < last - 1:
+            begin = index + 1
+    begin += len(clean[begin:last]) - len(clean[begin:last].lstrip())
+    line_start = clean.rfind("\n", 0, begin) + 1
+    return re.match(r"[ \t]*", clean[line_start:begin]).group(0)
 
 
 class ChecksOdooModuleSCSS(BaseChecker):
@@ -170,4 +193,69 @@ class ChecksOdooModuleSCSS(BaseChecker):
                 continue
             for start, end, new_text in sorted(replacements, reverse=True):
                 content = content[:start] + new_text + content[end:]
+            utils.perform_fix(manifest_data["filename"], content.encode("UTF-8"))
+
+    @utils.only_required_for_checks("scss-font-display-missing")
+    def check_scss_font_display_missing(self):
+        """* Check scss-font-display-missing
+
+        A `@font-face` without `font-display`. The browser then uses `auto`, which in practice
+        is `block`: the text that uses the font stays invisible until the font arrives, up to
+        3 seconds, before it falls back (the "flash of invisible text"). That delays the First
+        and Largest Contentful Paint of every page that has text in that font (GTmetrix:
+        "Ensure text remains visible during webfont load").
+
+        `font-display: swap` paints the text at once with the fallback font and swaps it when the
+        font is ready. Prefer `optional` for a decorative font that may be skipped on a slow
+        connection, because it never moves the text (no layout shift). An icon font needs `block`:
+        while it downloads the browser must wait for it, because a fallback font paints the code
+        points of the icons as unrelated characters.
+
+        The stylesheets of the PDF report bundles are not reported: wkhtmltopdf does not paint the
+        text progressively, so `font-display` has no effect there.
+
+        The autofix adds `font-display: swap;` as the last declaration of the `@font-face`.
+        """
+        for manifest_data in self.manifest_datas:
+            if self._is_pdf_report_asset(manifest_data):
+                continue
+            content = self._read(manifest_data)
+            if content is None:
+                continue
+            clean = blank_comments(content)
+            eol = "\r\n" if "\r\n" in content else "\n"
+            insertions = []
+            for face in FONT_FACE_RE.finditer(clean):
+                body = face.group("body")
+                if re.search(r"(?<![\w-])font-display\s*:", body, re.IGNORECASE):
+                    continue
+                self.register_error(
+                    code="scss-font-display-missing",
+                    message="`@font-face` without `font-display`",
+                    info=(
+                        "Without it the text stays invisible while the font downloads. "
+                        "Add `font-display: swap;` (`optional` for a decorative font, `block` for an icon font)"
+                    ),
+                    filepath=manifest_data["filename_short"],
+                    line=clean.count("\n", 0, face.start()) + 1,
+                )
+                if not self.autofix or ICON_FONT_RE.search(body.split("src", 1)[0]):
+                    continue
+                body_end = face.end("body")
+                last = len(clean[:body_end].rstrip())
+                separator = "" if clean[last - 1] == ";" else ";"
+                last_line_start = clean.rfind("\n", 0, last) + 1
+                if "\n" in body and last_line_start > face.start("body"):
+                    indent = last_declaration_indent(clean, face.start("body"), last)
+                    text = f"{separator}{eol}{indent}font-display: swap;"
+                    line_end = clean.find("\n", last, body_end)
+                    if line_end != -1 and not clean[last:line_end].strip():
+                        last = line_end - 1 if clean[line_end - 1] == "\r" else line_end
+                else:
+                    text = f"{separator} font-display: swap;"
+                insertions.append((last, text))
+            if not insertions:
+                continue
+            for position, text in sorted(insertions, reverse=True):
+                content = content[:position] + text + content[position:]
             utils.perform_fix(manifest_data["filename"], content.encode("UTF-8"))
