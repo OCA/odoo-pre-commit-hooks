@@ -189,6 +189,34 @@ Generated when the XML file is missing the XML declaration header '<?xml version
 * Check xml-header-wrong
 Generated when the XML file declaration header is different than expected (case sensitive).
 
+* Check xml-img-without-size
+
+The `<img>` tag of a QWeb template has no `width` and `height` attributes.
+The browser reserves no space for the picture until it arrives, so everything below it
+moves when it does (Cumulative Layout Shift, reported by Lighthouse and GTmetrix as
+"Use explicit width and height on image elements").
+Use the intrinsic size of the image in pixels: with `img-fluid` or `height: auto` the
+picture still scales down with its container, but the `width` attribute is the width
+that it uses, so a smaller number than the real one shrinks the picture.
+The dynamic forms `t-att-width`, `t-attf-width`, `t-att` and `t-att-style`, a `width` and
+a `height` in the inline `style` and an inline `aspect-ratio` are accepted too.
+Images of a `t-field` or `t-out` widget, whose tag is built by Odoo, and the QWeb views
+declared in the `arch` of an `ir.ui.view` record are not seen here.
+
+The picture is not reported where stating its size is useless or harmful:
+* a PDF report or a mail: the template inherits or calls a report or mail layout
+  (`web.external_layout*`, `web.html_container`, `mail.*`, `mass_mailing.*`), it is the
+  template of an `ir.actions.report` of the module, or its file is in a `report/` directory
+  or has `mail`, `mailing` or `digest` in its name
+* content that the user replaces in the website builder: a picture with a fixed `src`
+  inside a `data-snippet`, an `oe_structure`/`o_editable` zone, a snippet template (`s_*`)
+  or a page template. A picture whose `src` is built by the template (`t-att-src`,
+  `t-attf-src`: the logo of the website, the photo of a record) is still reported
+* a size already fixed by the class (`o_image_64_cover`) or by `width` and `height` in the
+  inline `style`, a picture out of the flow (`position-absolute`, `position: absolute`)
+  and a pixel inside `<noscript>`
+Anything else can be silenced with the usual comment of the file.
+
 * Check xml-not-valid-char-link
 The resource in in src/href contains a not valid character.
 
@@ -538,6 +566,12 @@ options:
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/broken_module/demo/duplicated_id_demo.xml#L1 XML header expected '<?xml version="1.0" encoding="UTF-8" ?>' but received '<?xml version="1.0" encoding="utf-8"?>'
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/broken_module/deprecated_disable.xml#L1 XML header expected '<?xml version="1.0" encoding="UTF-8" ?>' but received '<?xml version="1.0" encoding="utf-8" ?>'
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/broken_module/model_view.xml#L1 XML header expected '<?xml version="1.0" encoding="UTF-8" ?>' but received '<?xml version="1.0" encoding="utf-8"?>'
+
+ * xml-img-without-size
+
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/views/img_without_size.xml#L6 `<img>` without explicit width and height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/views/img_without_size.xml#L8 `<img>` without explicit height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/views/img_without_size.xml#L59 `<img>` without explicit width and height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
 
  * xml-invisible-in-list-view
 

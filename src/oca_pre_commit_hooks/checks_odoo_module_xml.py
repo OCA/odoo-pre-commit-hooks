@@ -30,6 +30,23 @@ etree.FunctionNamespace(None)["hasclass"] = _hasclass
 FileElementPair = namedtuple("FileElementPair", ["filename", "element"])
 
 
+# `<img>` that the check skips because the picture cannot or need not state its size:
+# - the PDF reports and the mails (no layout shift to avoid, the engine is not a browser)
+# - the content that the website builder lets the user replace (a fixed size would constrain it)
+IMG_REPORT_CALL_RE = re.compile(
+    r"^(?:web\.)?(?:html_container|external_layout\w*|internal_layout|minimal_layout|basic_layout)$"
+)
+IMG_REPORT_INHERIT_RE = re.compile(r"(?:^|[._])(?:report|external_layout|internal_layout)")
+IMG_REPORT_ID_RE = re.compile(r"(?:^|_)report(?:_|$)|^external_layout")
+IMG_REPORT_PATH_RE = re.compile(r"(?:^|/)reports?/|(?:^|/)report[_.]")
+IMG_MAIL_PATH_RE = re.compile(r"(?:^|[_/.-])(?:e?mail|mailing|digest)(?:[_/.-]|$)")
+IMG_MAIL_REF_RE = re.compile(r"^(?:mail|mass_mailing)\.")
+IMG_BUILDER_ID_RE = re.compile(r"^(?:s_|new_page_template)|snippet")
+IMG_BUILDER_CLASSES = {"oe_structure", "o_editable"}
+IMG_FIXED_SIZE_CLASS_RE = re.compile(r"(?<![\w-])o_image_\d+_(?:cover|contain|max)")
+IMG_OUT_OF_FLOW_RE = re.compile(r"position\s*:\s*(?:absolute|fixed)")
+
+
 class ChecksOdooModuleXML(BaseChecker):
     xpath_deprecated_data = etree.XPath("/odoo[count(./*) < 2]/data|/openerp[count(./*) < 2]/data")
     xpath_oe_structure_woid = etree.XPath(
@@ -49,6 +66,10 @@ class ChecksOdooModuleXML(BaseChecker):
     xpath_openerp = etree.XPath("/openerp")
     xpath_xpath = etree.XPath("//xpath")
     xpath_oe_chatter = etree.XPath("//div[hasclass('oe_chatter')]")
+    # An `<img>` of a QWeb template: it is the template that reserves the space of the image
+    # while it loads, the style sheet cannot know the proportion of the picture
+    xpath_report_names = etree.XPath("//record[@model='ir.actions.report']/field[@name='report_name']/text()")
+    xpath_template_img = etree.XPath("/odoo//template//img[not(@position)] | /openerp//template//img[not(@position)]")
     # No `/openerp` variant: that root node predates Odoo 9 and the check only runs from 19.0 on
     xpath_res_groups_category = etree.XPath("/odoo//record[@model='res.groups']/field[@name='category_id']")
 
@@ -833,6 +854,132 @@ class ChecksOdooModuleXML(BaseChecker):
                     message=("Please replace old style chatters with the new tag <chatter/>."),
                     filepath=manifest_data["filename_short"],
                     line=xpath_node.sourceline,
+                )
+
+    @staticmethod
+    def _img_states_dimension(img_node, dimension):
+        """True when the `<img>` states its `dimension` ("width" or "height") by the attribute,
+        by one of the dynamic QWeb forms of the attribute, by the same property of an inline
+        `style` (with a value other than `auto`) or by an inline `aspect-ratio`."""
+        if any(img_node.get(attr) for attr in (dimension, f"t-att-{dimension}", f"t-attf-{dimension}")):
+            return True
+        if img_node.get("t-att") or img_node.get("t-att-style") or img_node.get("t-attf-style"):
+            # the attributes or the style are built at render time and cannot be told statically
+            return True
+        style = img_node.get("style") or ""
+        if "aspect-ratio" in style:
+            return True
+        return bool(re.search(rf"(?<![\w-]){dimension}\s*:\s*(?!auto\b|inherit\b|initial\b|unset\b)[^;\s]", style))
+
+    def _report_template_ids(self):
+        """The ids of the templates that an `ir.actions.report` of the module renders"""
+        if not hasattr(self, "_report_template_ids_cache"):
+            names = set()
+            for manifest_data in self.manifest_datas:
+                names.update(name.strip().split(".")[-1] for name in self.xpath_report_names(manifest_data["node"]))
+            self._report_template_ids_cache = names
+        return self._report_template_ids_cache
+
+    def _img_is_exempt(self, img_node, manifest_data):
+        """True when the picture is in a place where stating its size is useless or harmful.
+        Every rule is a structural fact of the XML (a name, a path, an attribute), never a guess
+        about the picture."""
+        classes = (img_node.get("class") or "").split()
+        if IMG_FIXED_SIZE_CLASS_RE.search(img_node.get("class") or ""):
+            return True  # the class already fixes the size, e.g. `o_image_64_cover`
+        if "position-absolute" in classes or IMG_OUT_OF_FLOW_RE.search(img_node.get("style") or ""):
+            return True  # out of the flow: it cannot move the content around it
+        ancestors = list(img_node.iterancestors())
+        if any(ancestor.tag == "noscript" for ancestor in ancestors):
+            return True  # tracking pixels, only rendered without javascript
+        template = next((ancestor for ancestor in ancestors if ancestor.tag == "template"), None)
+        template_id = ((template.get("id") if template is not None else None) or "").split(".")[-1]
+        inherit_id = (template.get("inherit_id") if template is not None else None) or ""
+        calls = list(template.xpath(".//@t-call")) if template is not None else []
+        path = manifest_data["filename_short"].replace(os.sep, "/")  # the rules are written with "/"
+        # PDF reports: the engine is not a browser and the page is not scrolled
+        if (
+            IMG_REPORT_INHERIT_RE.search(inherit_id)
+            or IMG_REPORT_ID_RE.search(template_id)
+            or IMG_REPORT_PATH_RE.search(path)
+            or template_id in self._report_template_ids()
+            or any(IMG_REPORT_CALL_RE.match(call) for call in calls)
+        ):
+            return True
+        # Mails
+        if (
+            IMG_MAIL_REF_RE.match(inherit_id)
+            or IMG_MAIL_PATH_RE.search(path)
+            or any(IMG_MAIL_REF_RE.match(call) for call in calls)
+        ):
+            return True
+        # Content that the user replaces with the website builder. A picture whose `src` is built
+        # by the template (the logo of the website, the photo of a record) is not replaced by the
+        # user and its size is known only to the template, so it is still reported
+        dynamic_src = any(img_node.get(attr) for attr in ("t-att-src", "t-attf-src", "t-att"))
+        if dynamic_src:
+            return False
+        if IMG_BUILDER_ID_RE.search(template_id) or "snippet" in inherit_id:
+            return True
+        return (
+            any(
+                ancestor.get("data-snippet") is not None
+                or IMG_BUILDER_CLASSES & set((ancestor.get("class") or "").split())
+                for ancestor in ancestors
+            )
+            or img_node.get("data-snippet") is not None
+        )
+
+    @utils.only_required_for_checks("xml-img-without-size")
+    def check_xml_img_without_size(self):
+        """* Check xml-img-without-size
+
+        The `<img>` tag of a QWeb template has no `width` and `height` attributes.
+        The browser reserves no space for the picture until it arrives, so everything below it
+        moves when it does (Cumulative Layout Shift, reported by Lighthouse and GTmetrix as
+        "Use explicit width and height on image elements").
+        Use the intrinsic size of the image in pixels: with `img-fluid` or `height: auto` the
+        picture still scales down with its container, but the `width` attribute is the width
+        that it uses, so a smaller number than the real one shrinks the picture.
+        The dynamic forms `t-att-width`, `t-attf-width`, `t-att` and `t-att-style`, a `width` and
+        a `height` in the inline `style` and an inline `aspect-ratio` are accepted too.
+        Images of a `t-field` or `t-out` widget, whose tag is built by Odoo, and the QWeb views
+        declared in the `arch` of an `ir.ui.view` record are not seen here.
+
+        The picture is not reported where stating its size is useless or harmful:
+        * a PDF report or a mail: the template inherits or calls a report or mail layout
+          (`web.external_layout*`, `web.html_container`, `mail.*`, `mass_mailing.*`), it is the
+          template of an `ir.actions.report` of the module, or its file is in a `report/` directory
+          or has `mail`, `mailing` or `digest` in its name
+        * content that the user replaces in the website builder: a picture with a fixed `src`
+          inside a `data-snippet`, an `oe_structure`/`o_editable` zone, a snippet template (`s_*`)
+          or a page template. A picture whose `src` is built by the template (`t-att-src`,
+          `t-attf-src`: the logo of the website, the photo of a record) is still reported
+        * a size already fixed by the class (`o_image_64_cover`) or by `width` and `height` in the
+          inline `style`, a picture out of the flow (`position-absolute`, `position: absolute`)
+          and a pixel inside `<noscript>`
+        Anything else can be silenced with the usual comment of the file.
+        """
+        for manifest_data in self.manifest_datas:
+            if not self.is_message_enabled("xml-img-without-size", manifest_data["disabled_checks"]):
+                continue
+            for img_node in self.xpath_template_img(manifest_data["node"]):
+                if self._img_is_exempt(img_node, manifest_data):
+                    continue
+                missing = [
+                    dimension
+                    for dimension in ("width", "height")
+                    if not self._img_states_dimension(img_node, dimension)
+                ]
+                if not missing:
+                    continue
+                self.register_error(
+                    code="xml-img-without-size",
+                    message=f"`<img>` without explicit {' and '.join(missing)}",
+                    info="Set `width` and `height` to the intrinsic size of the image in pixels"
+                    " (`img-fluid` still scales it down) to avoid layout shifts while the image loads",
+                    filepath=manifest_data["filename_short"],
+                    line=img_node.sourceline,
                 )
 
     @utils.only_required_for_checks("xml-invisible-in-list-view")

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <!-- Not reported: the file is about mails -->
+    <template id="mail_images" name="Images of a mail">
+        <img src="/logo.png" />
+    </template>
+</odoo>
