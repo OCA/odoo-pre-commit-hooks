@@ -42,6 +42,7 @@ EXPECTED_ERRORS = {
     "manifest-syntax-error": 2,
     "prefer-env-translation": 39,
     "prefer-readme-rst": 1,
+    "scss-css-import": 4,
     "scss-font-display-missing": 4,
     "scss-font-legacy-format": 2,
     "unused-logger": 1,

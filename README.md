@@ -152,6 +152,29 @@ duplicate CSV "id" AKA xmlid but for CSV files
 * Check csv-syntax-error
 Check syntax error for CSV files declared in the manifest
 
+* Check scss-css-import
+
+An `@import` of a stylesheet that is not part of the bundle: `@import url(...)`, an
+`@import` of an `http(s)://` or `//` address, or of a `.css` file. (Any other `@import`
+is a Sass partial that the compiler inlines, it costs nothing and is not reported.)
+
+`@import url(...)` (and any `@import` inside a `.css` file) is left to the browser. The
+browser does not know about the imported file until it has downloaded and parsed the one
+that imports it, so the two downloads are chained one after the other instead of running
+in parallel, and the page cannot paint before both end (GTmetrix: "Avoid CSS @import"
+and "Avoid chaining critical requests"). When the address is another site, as
+`fonts.googleapis.com`, it also costs a new connection (DNS, TCP and TLS), the
+stylesheet has a short cache lifetime that you do not control, and every visitor is
+revealed to a third party. Self-host instead: download the font files as `.woff2`,
+declare the `@font-face` in the module with `font-display: swap` and delete the `@import`.
+
+A quoted `@import "..."` of a `.css` file or of an address, in a `.scss` file, never
+reaches the browser: Odoo removes the quoted imports whose path has a dot or starts with
+`.`, `/` or `~`, and reports "Local import is forbidden for security reasons" among the
+errors of the bundle. The file is not loaded at all. List it in the `assets` of the
+manifest instead (`.css` files go in the bundle as they are), or self-host the font as
+said above.
+
 * Check scss-font-display-missing
 
 A `@font-face` without `font-display`. The browser then uses `auto`, which in practice
@@ -514,6 +537,12 @@ options:
  * prefer-readme-rst
 
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/broken_module/README.md#L1 Prefer README.rst instead of README.md
+
+ * scss-css-import
+
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/imports.scss#L2 CSS `@import` of `url('https://fonts.googleapis.com/css?family=Barlow:300,400,700&display=swap')` is resolved by the browser The imported file is only discovered after the importing one is downloaded, so both downloads are chained. Self-host the font as .woff2 with an @font-face or list the stylesheet in the `assets` of the manifest
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/imports.scss#L4 `@import` of `"//fonts.example.com/css/family.css"` is dropped by Odoo and never loaded Odoo removes the quoted @import whose path has a dot or starts with . / ~ ("Local import is forbidden"). List the file in the `assets` of the manifest or self-host the font as .woff2 with an @font-face
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.28/test_repo/odoo18_module/static/src/scss/imports.scss#L6 `@import` of `"legacy.css"` is dropped by Odoo and never loaded Odoo removes the quoted @import whose path has a dot or starts with . / ~ ("Local import is forbidden"). List the file in the `assets` of the manifest or self-host the font as .woff2 with an @font-face
 
  * scss-font-display-missing
 
