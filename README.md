@@ -278,7 +278,8 @@ The picture is not reported where stating its size is useless or harmful:
 * a PDF report or a mail: the template inherits or calls a report or mail layout
   (`web.external_layout*`, `web.html_container`, `mail.*`, `mass_mailing.*`), it is the
   template of an `ir.actions.report` of the module, or its file is in a `report/` directory
-  or has `mail`, `mailing` or `digest` in its name
+  or has `mail`, `mailing` or `digest` in its name, or so does the id of the template
+  (or of the one it inherits)
 * content that the user replaces in the website builder: a picture with a fixed `src`
   inside a `data-snippet`, an `oe_structure`/`o_editable` zone, a snippet template (`s_*`)
   or a page template. A picture whose `src` is built by the template (`t-att-src`,
@@ -659,7 +660,7 @@ options:
 
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.29/test_repo/odoo18_module/views/img_without_size.xml#L6 `<img>` without explicit width and height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
     - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.29/test_repo/odoo18_module/views/img_without_size.xml#L8 `<img>` without explicit height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
-    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.29/test_repo/odoo18_module/views/img_without_size.xml#L59 `<img>` without explicit width and height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.29/test_repo/odoo18_module/views/img_without_size.xml#L55 `<img>` without explicit width and height Set `width` and `height` to the intrinsic size of the image in pixels (`img-fluid` still scales it down) to avoid layout shifts while the image loads
 
  * xml-invisible-in-list-view
 

@@ -910,6 +910,8 @@ class ChecksOdooModuleXML(BaseChecker):
         if (
             IMG_MAIL_REF_RE.match(inherit_id)
             or IMG_MAIL_PATH_RE.search(path)
+            or IMG_MAIL_PATH_RE.search(template_id)
+            or IMG_MAIL_PATH_RE.search(inherit_id.split(".")[-1])
             or any(IMG_MAIL_REF_RE.match(call) for call in calls)
         ):
             return True
@@ -950,7 +952,8 @@ class ChecksOdooModuleXML(BaseChecker):
         * a PDF report or a mail: the template inherits or calls a report or mail layout
           (`web.external_layout*`, `web.html_container`, `mail.*`, `mass_mailing.*`), it is the
           template of an `ir.actions.report` of the module, or its file is in a `report/` directory
-          or has `mail`, `mailing` or `digest` in its name
+          or has `mail`, `mailing` or `digest` in its name, or so does the id of the template
+          (or of the one it inherits)
         * content that the user replaces in the website builder: a picture with a fixed `src`
           inside a `data-snippet`, an `oe_structure`/`o_editable` zone, a snippet template (`s_*`)
           or a page template. A picture whose `src` is built by the template (`t-att-src`,

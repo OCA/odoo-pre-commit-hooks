@@ -41,6 +41,20 @@
         </t>
     </template>
 
+    <!-- Not reported: a mail, named so by the id of its template or of the one it inherits -->
+    <template id="registration_mail_footer">
+        <img src="/logo.png" />
+    </template>
+    <template id="registration_footer_inherit" inherit_id="odoo18_module.registration_mail_footer">
+        <xpath expr="//img" position="after">
+            <img src="/logo2.png" />
+        </xpath>
+    </template>
+    <!-- Reported: "mail" is part of a word, not a word of the id -->
+    <template id="mailbox_images">
+        <img src="/logo.png" />
+    </template>
+
     <!-- Not reported: a picture that the user replaces in the website builder -->
     <template id="s_my_snippet">
         <section data-snippet="s_my_snippet">
