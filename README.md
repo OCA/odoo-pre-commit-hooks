@@ -755,8 +755,8 @@ options:
 
  * po-python-parse-printf
 
-    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.30/test_repo/broken_module/i18n/es.po#L47 Translation string couldn't be parsed correctly using str%variables TypeError('not all arguments converted during string formatting')
-    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.30/test_repo/broken_module/i18n/es.po#L83 Translation string couldn't be parsed correctly using str%variables TypeError('%d format: a real number is required, not str')
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.30/test_repo/broken_module/i18n/es.po#L47 Translation string couldn't be parsed correctly using str%variables TypeError('not all arguments converted during string formatting (required 1, got 2)')
+    - https://github.com/OCA/odoo-pre-commit-hooks/blob/v0.2.30/test_repo/broken_module/i18n/es.po#L83 Translation string couldn't be parsed correctly using str%variables TypeError('format argument 1: %d requires a real number, not str')
 
  * po-requires-module
 
