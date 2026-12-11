@@ -17,29 +17,32 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # 3.16-dev is experimental: a dependency that does not build on it yet (cffi on Linux)
+    # must not turn the run red
+    continue-on-error: ${{ matrix.python == '3.16-dev' }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15-dev"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.x", "3.16-dev"]
         os: [ubuntu-latest, windows-latest, macos-latest]
         tox_env: ["py-multi"]
         include:
-          - python: "3.14"
+          - python: "3.x"
             os: ubuntu-latest
             tox_env: "lint"
-          - python: "3.14"
+          - python: "3.x"
             os: ubuntu-latest
             tox_env: "update-readme"
-          - python: "3.14"
+          - python: "3.x"
             os: ubuntu-latest
             tox_env: "build"
-          - python: "3.14"
+          - python: "3.x"
             os: ubuntu-latest
             tox_env: "cprofile"
         exclude:
           - python: "3.10"
             os: macos-latest
-          - python: "3.15-dev"  # waiting for wheels for cp315 in order to avoid compiling libcst with rust
+          - python: "3.16-dev"  # waiting for wheels for cp316 in order to avoid compiling libcst with rust
             os: windows-latest
 
     steps:
@@ -61,8 +64,8 @@ jobs:
           python-version: ${{ matrix.python }}
           architecture: "x64"
           cache: "pip"
-      - name: Enable pyo3 ABI3 forward compatibility (Python 3.15+)
-        if: startsWith(matrix.python, '3.15')
+      - name: Enable pyo3 ABI3 forward compatibility (Python 3.16+)
+        if: startsWith(matrix.python, '3.16')
         run: echo "PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1" >> $GITHUB_ENV
       - name: Install system dependencies (Linux only)
         if: runner.os == 'Linux'
