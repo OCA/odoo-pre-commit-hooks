@@ -92,7 +92,8 @@ class ChecksOdooModule(BaseChecker):
 
         It will return the following format:
             ['static/src/assets/path1/file1.js']
-        Only if the module is the same
+        Only if the module is the same.
+        A leading "/" is accepted by odoo, e.g. "/spreadsheet_dashboard/static/src/assets/**/*.js"
         """
         fnames = []
         data_section_value = self.manifest_dict.get(data_section)
@@ -106,11 +107,19 @@ class ChecksOdooModule(BaseChecker):
             for fname_glob in fname_glob_list:
                 if not isinstance(fname_glob, str):
                     continue
+                if data_section == "assets":
+                    # Odoo ignores the empty parts of the path, so "/module/static/src/js/*" is the same asset
+                    # as "module/static/src/js/*" (odoo/addons/base/models/ir_asset.py `_get_paths`).
+                    # glob would search the first one from the filesystem root and never find the files
+                    fname_glob = fname_glob.lstrip("/")
+                    if not fname_glob:
+                        continue
                 if data_section == "qweb":
                     fname_glob = os.path.join(os.path.basename(self.odoo_addon_path), fname_glob)
                 with utils.chdir(os.path.dirname(self.odoo_addon_path)):
                     for fname in glob.glob(fname_glob):
-                        if not fname.startswith(self.odoo_addon_name):
+                        if fname.split(os.sep, 1)[0] != self.odoo_addon_name:
+                            # Another module, including one whose name starts with this module's name
                             continue
                         fname = os.path.relpath(fname, os.path.basename(self.odoo_addon_path))
                         fnames.append(fname)
